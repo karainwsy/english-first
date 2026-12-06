@@ -4,7 +4,8 @@ const index = chrome.runtime.getURL("index.html");
 const startPage = index + "?startup=1";
 const startKey = "englishStartupTab";
 const sessionDayKey = "englishSessionDay";
-const mediaFeedRevision = 2;
+const mediaFeedRevision = 4;
+let lastFeedProbe = -Infinity;
 let queue = Promise.resolve(), configuredDay;
 const enqueue = fn => {
   const next = queue.then(fn);
@@ -39,19 +40,23 @@ async function sessionDay(windowOpened=false){
     await chrome.storage.session.set({[sessionDayKey]:today});
   return today;
 }
-async function read(resolveNow=false, windowOpened=false) {
+async function read(resolveNow=false, windowOpened=false, checkFeed=false) {
   const raw=(await chrome.storage.local.get(storageKey))[storageKey];
   const s=staticDay(raw,await sessionDay(windowOpened),await availableBuiltins());
   s.mediaFeedRevision=raw?.mediaFeedRevision;
-  if(resolveNow && (!s.dailyResolved || s.mediaFeedRevision!==mediaFeedRevision)) {
+  if(resolveNow && (checkFeed || !s.dailyResolved || s.mediaFeedRevision!==mediaFeedRevision ||
+      (!s.daily && !s.localSelection && s.elapsed===0 && Date.now()-lastFeedProbe>=60_000))) {
+    lastFeedProbe=Date.now();
     const daily=await resolveDaily(s.day,path=>chrome.runtime.getURL(path));
-    if(daily){s.daily=daily;s.lesson=dailyLesson(daily);s.mediaErrorLesson=null;}
+    if (daily && !s.localSelection && (s.mediaFeedRevision!==mediaFeedRevision || dailyLesson(daily)!==s.rejectedDaily)) {
+      s.daily=daily;s.lesson=dailyLesson(daily);s.mediaErrorLesson=null;s.rejectedDaily=null;
+    }
     s.dailyResolved=true;
     s.mediaFeedRevision=mediaFeedRevision;
   }
   if(s.strict && !await chrome.permissions.contains({origins:webOrigins})) s.strict=false;
   if(!Array.isArray(raw?.pool)||raw.day!==s.day||raw.strict!==s.strict||
-     raw.dailyResolved!==s.dailyResolved || raw.mediaFeedRevision!==s.mediaFeedRevision ||
+     raw.daily?.id!==s.daily?.id || raw.dailyResolved!==s.dailyResolved || raw.mediaFeedRevision!==s.mediaFeedRevision ||
      JSON.stringify(raw.builtinAvailable)!==JSON.stringify(s.builtinAvailable)) await save(s);
   return s;
 }
@@ -92,7 +97,20 @@ async function configure(s) {
 }
 function refresh() { enqueue(async () => configure(await read())).catch(console.error); }
 
-chrome.runtime.onInstalled.addListener(refresh);
+let startupWork=Promise.resolve();
+function queueStartup(w,s){
+  startupWork=startupWork.then(()=>showStartup(w,s)).catch(console.error);
+}
+chrome.runtime.onInstalled.addListener(({reason})=>{
+  if(reason!=="update")return refresh();
+  enqueue(async()=>{
+    const windows=await normalWindows();
+    const w=windows.find(x=>x.focused)||windows[0];
+    const s=await read(true,Boolean(w),true);
+    await configure(s);
+    if(w)queueStartup(w,s);
+  }).catch(console.error);
+});
 async function showStartup(w, s) {
   if (!s.startup || !canBlock(s) || w?.type !== "normal" || w.incognito || w.id == null) return;
   const openId=(await chrome.storage.session.get(startKey))[startKey];
@@ -118,14 +136,14 @@ chrome.runtime.onStartup.addListener(() => enqueue(async()=>{
   if(!w) return;
   const s=await read(true,true);
   await configure(s);
-  await showStartup(w,s);
+  queueStartup(w,s);
 }).catch(console.error));
 chrome.windows.onCreated.addListener(w=>{
   if(!isNormalWindow(w))return;
   enqueue(async()=>{
     const s=await read(true,true);
     await configure(s);
-    await showStartup(w,s);
+    queueStartup(w,s);
   }).catch(console.error);
 });
 chrome.windows.onRemoved.addListener(()=>{
@@ -151,7 +169,7 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
   const page = siteAddress(sender.url);
   if(!["site-status","open-listening"].includes(m.action) && (!gateSender || sender.frameId>0)) return false;
   enqueue(async () => {
-    const s=await read(["state","startup-hello"].includes(m.action));
+    const s=await read(configuredDay===undefined || ["state","startup-hello"].includes(m.action));
     if(["site-status","open-listening"].includes(m.action)) {
       if(sender.frameId!==0 || !page || !["http:","https:"].includes(page.protocol))
         return {blocked:false};
@@ -173,7 +191,8 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         break;
       case "add-host": {
         const host = normalizeHost(m.host);
-        if (!s.lesson) throw new Error("请先导入一段可播放的英语视频。");
+        if (!hasMedia(s))
+          throw new Error("请先准备一段可播放的英语视频。");
         if (!s.hosts.includes(host) && s.hosts.length >= 16) throw new Error("最多设置 16 个域名。");
         if (!await chrome.permissions.contains({origins: patterns(host)})) throw new Error("没有这个网站的授权。");
         if (!s.hosts.includes(host)) s.hosts.push(host);
@@ -186,6 +205,11 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         if(s.strict) throw new Error("全站强制模式只能从 Edge 的扩展管理页停用整个扩展。");
         s.paused=Boolean(m.paused);
         break;
+      case "disable-strict":
+        s.strict=false;
+        s.paused=true;
+        s.startup=false;
+        break;
       case "enable-strict":
         if(!hasMedia(s)) throw new Error("先准备一个可播放的本地视频。");
         if(!await chrome.permissions.contains({origins:webOrigins}))
@@ -194,11 +218,14 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         s.startup=true;
         s.paused=false;
         break;
+      case "use-backup":
       case "media-unavailable":
       case "media-ready":
         if(m.version!==s.lesson || !s.lesson)return {state:s};
-        if(m.action==="media-unavailable" && s.daily) {
-          s.daily=null;s.lesson=s.poolLesson;s.mediaErrorLesson=null;
+        if(m.action==="media-unavailable" && s.daily)return {state:s};
+        if(m.action==="use-backup" && (!s.daily || !s.poolLesson))return {state:s};
+        if(m.action==="use-backup") {
+          s.daily=null;s.lesson=s.poolLesson;s.rejectedDaily=m.version;s.mediaErrorLesson=null;
         } else if(m.action==="media-unavailable" && s.mediaErrorLesson!==s.lesson)
           s.mediaErrorLesson=s.lesson;
         else if(m.action==="media-ready" && s.mediaErrorLesson===s.lesson)
@@ -225,6 +252,14 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         }
         break;
       }
+      case "use-local-clip":
+        if(!s.pool.some(clip=>clip.id===m.id)) throw new Error("找不到这个视频。");
+        s.poolLesson=m.id;
+        s.lesson=m.id;
+        s.daily=null;
+        s.localSelection=true;
+        s.mediaErrorLesson=null;
+        break;
       case "remove-clip":
         removeClip(s,m.id);
         break;

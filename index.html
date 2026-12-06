@@ -30,11 +30,14 @@
 <header class="watch-head">
 <div><p class="kicker">NOW PLAYING</p><h2 id="watch-title">今天的听力</h2><p id="lesson-label" class="hint">导入本地英语视频，开始今天的练习。</p></div>
 </header>
-<div class="screen">
-<div id="empty" class="empty"><span class="empty-disc" aria-hidden="true">▷</span><strong>还没有可播放的视频</strong><span>在下方设置导入 MP4 或 WebM。</span></div>
+<div class="screen" id="video-screen">
+<div id="empty" class="empty"><span class="empty-disc" aria-hidden="true">▷</span><strong>还没有可播放的视频</strong><span>可以先用有英文字幕的示例体验。不会开启网页拦截。</span>
+<div class="start-actions"><button id="try-sample" type="button" hidden>使用离线示例</button>
+<button id="go-media" type="button" class="secondary">导入自己的视频</button></div></div>
 <video id="video" hidden controls controlslist="nodownload noremoteplayback" playsinline preload="metadata" disablepictureinpicture disableremoteplayback></video>
+<p id="zh-caption" class="zh-caption" aria-label="中文字幕" hidden></p>
 </div>
-<div class="controls">
+<div class="controls" id="player-controls">
 <button id="play" hidden type="button">播放</button>
 <button id="caption-toggle" hidden type="button" class="secondary">字幕：开</button>
 <button id="volume" hidden type="button" class="secondary">静音</button>
@@ -45,7 +48,15 @@
 </select></label>
 <button id="fullscreen" hidden type="button" class="secondary">全屏</button>
 </div>
+<p id="zh-caption-hint" class="hint" hidden></p>
+<section id="shadow-panel" aria-label="跟读练习" hidden></section>
 <p id="credits" hidden class="credits"></p>
+<div id="daily-recovery" hidden>
+<p class="hint" role="status">今日视频暂时无法播放，听力计时已保留。</p>
+<button id="retry-daily" type="button">重试同一条</button>
+<button id="use-backup" class="secondary" type="button">改用本地备用片</button>
+</div>
+<p id="player-feedback" class="hint" role="status"></p>
 </section>
 <aside class="timer" aria-labelledby="timer-title">
 <p class="kicker"><span></span> FOCUS TIMER</p>
@@ -58,14 +69,15 @@
 <button id="continue" hidden type="button">继续访问</button>
 </aside>
 </section>
+<section id="qa-panel" class="ef-addon" aria-label="视频 AI 问答"></section>
 <aside id="recommendation" class="recommendation" hidden aria-labelledby="recommendation-title">
 <div><p class="kicker">FROM THE WEB</p><h2 id="recommendation-title">今日推荐</h2></div>
 <div><a id="recommendation-link" target="_blank" rel="noopener noreferrer"></a><p id="recommendation-note" class="hint"></p><p class="hint">站外选看，不计入上面的十分钟。</p></div>
 </aside>
 <section id="settings" class="settings" aria-labelledby="settings-title">
-<div class="section-head"><div><p class="kicker">PREFERENCES</p><h2 id="settings-title" tabindex="-1">设置</h2></div><p class="hint">本地运行 · 按需授权</p></div>
+<div class="section-head"><div><p class="kicker">PREFERENCES</p><h2 id="settings-title" tabindex="-1">设置</h2></div><p class="hint">本地运行 · 按需授权 · <a href="PRIVACY.html" target="_blank" rel="noopener">隐私说明</a></p></div>
 <div class="settings-stack">
-<details>
+<details id="media-settings">
 <summary><span class="summary-no">01</span><span>素材与字幕</span><span class="summary-icon" aria-hidden="true"></span></summary>
 <div class="settings-body">
 <p class="hint">可导入自己的英语视频。未同步到可播的每日素材时，从本地列表轮换。视频、字幕和进度只保存在本机。</p>
@@ -76,19 +88,22 @@
 <ul id="playlist" class="hosts"></ul>
 <div class="files">
 <label class="field">字幕所属视频 <select id="cap-target"></select></label>
-<label class="field">英文字幕（SRT / VTT） <input id="captions" type="file" accept=".srt,.vtt"></label>
+<label class="field">英文或中英双语字幕（SRT / VTT） <input id="captions" type="file" accept=".srt,.vtt"></label>
+<label class="field">独立中文字幕（可选） <input id="captions-zh" type="file" accept=".srt,.vtt"></label>
+<button id="remove-zh" class="secondary quiet" type="button">清除单独导入的中文</button>
 </div>
 </div>
 </details>
 <details>
 <summary><span class="summary-no">02</span><span>启动与网页拦截</span><span class="summary-icon" aria-hidden="true"></span></summary>
 <div class="settings-body">
-<label class="check"><input id="startup" type="checkbox" checked> 打开浏览器时先显示听力页</label>
+<label class="check"><input id="startup" type="checkbox"> 打开浏览器时先显示听力页</label>
 <div class="permission">
 <h3 id="strict-title">全站强制模式</h3>
 <p id="strict-state" class="hint"></p>
 <p class="hint">仅在你授权后拦截普通网页。扩展不收集或上传网页内容，浏览器的扩展管理页仍可打开。</p>
 <button id="strict" type="button">授权并开启全站强制</button>
+<button id="strict-off" hidden type="button" class="secondary">退出全站模式并暂停拦截</button>
 </div>
 <form id="host-form" class="host-form">
 <label class="field" for="host">只拦指定网站时，添加域名
@@ -99,6 +114,7 @@
 <button id="pause" type="button" class="secondary">暂停拦截</button>
 </div>
 </details>
+<details id="qa-settings-section"><summary><span class="summary-no">03</span><span>AI 问答（可选）</span><span class="summary-icon" aria-hidden="true"></span></summary><div class="settings-body" id="qa-settings"></div></details>
 </div>
 <div class="settings-feedback">
 <button id="reload-extension" hidden type="button">重新加载扩展</button>

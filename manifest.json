@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "先听十分钟",
-  "version": "1.7.0",
-  "description": "打开浏览器，先完成十分钟英语听力；按天轮换本地视频。",
+  "version": "1.9.1",
+  "description": "每天十分钟英语听力，支持字幕偷看、跟读、词汇学习和可选 AI 问答。",
   "minimum_chrome_version": "102",
   "permissions": [
     "storage",

@@ -21,7 +21,12 @@ export function normalizeHost(value) {
   return url.hostname;
 }
 export function patterns(host) { return [`http://${host}/*`, `https://${host}/*`]; }
-export const builtins = [];
+export const builtins = [{
+  id:"starter-hardware", name:"示例 · 计算机里的硬件 (9:03)", file:"media/starter-hardware.webm",
+  captions:"media/starter-hardware.vtt", optional:true, manual:true,
+  credit:"Charles Severance（University of Michigan）· CC BY 3.0 · 英文字幕转为 WebVTT",
+  source:"https://commons.wikimedia.org/wiki/File:Pythonlectureseverance1.2.webm",
+}];
 export function ordinal(key) {
   if (typeof key !== "string" || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(key)) return NaN;
   const [y,m,d] = key.split("-").map(Number);
@@ -33,22 +38,23 @@ function rotate(pool, index) {
 export function staticDay(data, now = dayKey(), available = builtins.filter(b=>!b.optional)) {
   const alreadyMigrated = Array.isArray(data?.pool);
   const firstBuiltin = builtins[0]?.id;
+  const automatic=available.filter(b=>!b.manual);
   let pool;
   if (alreadyMigrated) {
     pool=data.pool;
   } else if (data?.lesson === null) {
     pool=[];
   } else if (data?.lesson && data.lesson !== firstBuiltin) {
-    pool=[{id:data.lesson,name:"之前导入的视频"},...available.map(({id,name})=>({id,name}))];
+    pool=[{id:data.lesson,name:"之前导入的视频"},...automatic.map(({id,name})=>({id,name}))];
   } else {
-    pool=available.map(({id,name})=>({id,name}));
+    pool=automatic.map(({id,name})=>({id,name}));
   }
   const availableIds=available.map(({id})=>id);
   const known=Array.isArray(data?.builtinKnown) ? data.builtinKnown :
     pool.filter(c=>builtins.some(b=>b.id===c.id)).map(({id})=>id);
   pool=pool.filter(c=>!builtins.some(b=>b.id===c.id)||availableIds.includes(c.id));
   if (pool.length) {
-    for (const {id,name} of available) {
+    for (const {id,name} of automatic) {
       if(!known.includes(id) && !pool.some(c=>c.id===id)) pool.push({id,name});
     }
   }
@@ -62,8 +68,10 @@ export function staticDay(data, now = dayKey(), available = builtins.filter(b=>!
     hosts: Array.isArray(data?.hosts) ? data.hosts : [],
     paused: Boolean(data?.paused),
     strict: data?.strict === true,
+    localSelection: data?.day===now && data?.localSelection===true,
+    rejectedDaily: data?.day===now ? data?.rejectedDaily ?? null : null,
     mediaErrorLesson: data?.day===now && typeof data?.mediaErrorLesson==="string" ? data.mediaErrorLesson : null,
-    startup: data?.startup !== false,
+    startup: data?.startup === true,
     pool,
     builtinAvailable:availableIds,
     builtinKnown:[...new Set([...known,...availableIds])],

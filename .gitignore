@@ -2,7 +2,7 @@
 /ai-catalog.local.json
 /.ef-ai.lock
 /materials/
-/media/
+/media/*
 *.mp4
 *.webm
 *.vtt
@@ -13,3 +13,7 @@
 .env
 .env.*
 Thumbs.db
+
+!/media/starter-hardware.webm
+!/media/starter-hardware.vtt
+!/test-fixtures/starter.zh-Hans.vtt

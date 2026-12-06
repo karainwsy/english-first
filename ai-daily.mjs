@@ -137,7 +137,19 @@ export async function runDaily({root,catalog,choose,probe=mediaProbe,transport=f
   try{
     let old=null;
     try{old=JSON.parse((await boundedFile(feedPath,24*1024)).toString('utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
-    if(old?.day===day&&dailyMeta(old,day))return {status:'already-ready',day,title:old.title};
+    if(old?.day===day){
+      const meta=dailyMeta(old,day);
+      if(meta){
+        const paths=dailyPaths(meta);
+        try{
+          const [v,c]=await Promise.all([boundedFile(join(root,paths.video),maxDailyFile),boundedFile(join(root,paths.captions),maxCaptions)]);
+          if(digest(v)===meta.videoSha256 && digest(c)===meta.captionsSha256)
+            return {status:'already-ready',day,title:old.title};
+        }catch(e){ if(e.code!=='ENOENT')throw e; }
+      }
+      // Repair in the bad slot; keep the valid yesterday entry and its media untouched.
+      old=old?.previous ?? null;
+    }
     if(typeof old?.day==='string'&&old.day>day)throw new Error('A future lesson is already prepared');
     const recent=[...new Set([old?.catalogId,...(Array.isArray(old?.recentIds)?old.recentIds.slice(0,21):[])]
       .filter(id=>typeof id==='string'&&/^[a-z0-9-]{1,49}$/.test(id)))];

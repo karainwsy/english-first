@@ -1,3 +1,4 @@
+import {isoDay} from './daily-media.mjs';
 import {builtin,parseWordList,extractCards,normal,lemma} from './vocab-core.mjs';
 export const SCHEMA='efvocab:v2:study';
 export const LEGACY='efvocab:v1:word:';
@@ -18,27 +19,12 @@ const TOPICAL=parseWordList([
  'immunology|免疫学','neuroscience|神经科学','biomarker|生物标志物','epidemiology|流行病学','CRISPR|CRISPR 基因编辑系统',
  'semiconductor|半导体','geothermal|地热的','desalination|海水淡化','electrolysis|电解','telemetry|遥测',
 ].join('\n'));
-const STOP=new Set('something anything everything nothing everybody somebody anybody everyone someone another sometimes however although because already always usually really actually probably literally basically obviously together anyway whatever whenever wherever between different important interesting understanding including looking watching following starting talking coming getting going believe speaking English ourselves themselves yourself yourselves should would could couldnot without throughout meanwhile welcome subtitle subtitles translated translation copyright timestamps transcription professor university internet television australia california america american european japanese chinese today tonight tomorrow president united kingdom'.toLowerCase().split(' '));
 function fullCandidates(cues,lex,exclude){
   const extras=new Map([...TOPICAL].filter(([k])=>!lex.has(k)));
-  const titles=new Map(), named=new Set(), glossary=new Map([...extras,...lex]);
-  for(const cue of Array.from(cues??[]).slice(0,10000)){
-    const lines=String(cue.text??'').replace(/<[^>]*>/g,' ').trim();
-    const caps=!/[a-z]/.test(lines);
-    for(const m of lines.matchAll(/[A-Za-z][A-Za-z-]{6,30}/g)){
-      const t=normal(m[0]);if(lemma(t,glossary)||STOP.has(t)||t.endsWith('-'))continue;
-      if(!caps&&/^[A-Z]/.test(m[0])&&m.index>0&&!/[.!?]\s*$/.test(lines.slice(0,m.index))){
-        named.add(t);continue;
-      }
-      titles.set(t,titles.get(t)??'');
-    }
-  }
-  for(const k of named)titles.delete(k);
-  const all=new Map([...titles,...glossary]);
+  const glossary=new Map([...extras,...lex]);
   const last=Math.max(1,...Array.from(cues??[]).slice(0,10000).map(c=>+c.startTime||0));
-  const rows=extractCards(cues,all).filter(c=>!exclude.has(c.key));
+  const rows=extractCards(cues,glossary).filter(c=>c.gloss?.trim()&&!exclude.has(c.key));
   return rows.map(c=>({...c,type:lex.has(c.key)?'ielts':'topic',unverifiedGloss:!c.gloss}))
-    .filter(c=>c.type==='ielts'||extras.has(c.key)||c.hits>=3)
     .map(c=>({...c,score:Math.log2(1+c.hits)*4+Math.min(c.key.length,12)*.14+(c.gloss?1.7:0)+Math.min(1,c.seconds/last)*.2}))
     .sort((a,b)=>b.score-a.score||a.seconds-b.seconds||a.key.localeCompare(b.key));
 }
@@ -51,7 +37,7 @@ export function selectModelBatch(cues,lex,excluded,count,keys){
   const n=Math.max(4,Math.min(30,Math.trunc(+count)||DEFAULT_COUNT));
   // Feed only nominates terms. Extract the timed evidence from the actual player track.
   const nominations=keys.filter(k=>typeof k==='string'&&/^[a-z][a-z'-]{1,39}$/.test(k)).slice(0,44);
-  const keyMap=new Map(nominations.map(k=>[k,lex.get(k)||TOPICAL.get(k)||'']));
+  const keyMap=new Map(nominations.map(k=>[k,lex.get(k)||TOPICAL.get(k)]).filter(([,gloss])=>gloss?.trim()));
   const actual=new Map(extractCards(cues,keyMap).filter(c=>!excluded.has(c.key)).map(c=>[c.key,{
     ...c,type:lex.has(c.key)?'ielts':'topic',unverifiedGloss:!c.gloss
   }]));
@@ -68,7 +54,13 @@ export function selectBatch(cues,lex,excluded=new Set(),count=DEFAULT_COUNT){
   const all=fullCandidates(cues,lex,excluded);
   const extras=all.filter(c=>c.type==='topic'), ielts=all.filter(c=>c.type==='ielts');
   const special=extras.slice(0,Math.min(3,Math.max(1,Math.floor(n/4))));
-  return [...ielts.slice(0,n-special.length),...special].sort((a,b)=>a.seconds-b.seconds||a.key.localeCompare(b.key));
+  const preferred=[...ielts.slice(0,n-special.length),...special];
+  const selected=new Set(preferred.map(c=>c.key));
+  return [...preferred,...all.filter(c=>!selected.has(c.key))].slice(0,n).sort((a,b)=>a.seconds-b.seconds||a.key.localeCompare(b.key));
+}
+export function lessonBatchKey(day,lesson){
+  const date=isoDay(day);
+  return date && typeof lesson==='string' && /^[a-zA-Z0-9:-]{1,100}$/.test(lesson) ? date+'|'+lesson : null;
 }
 export function dayOf(ts=Date.now()){
   const d=new Date(ts);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');

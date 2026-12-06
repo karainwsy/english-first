@@ -1,9 +1,11 @@
+import {mountLookup} from './lookup.mjs';
 import {parseWordList} from './vocab-core.mjs';
-import {SCHEMA,defaultLex,SPACES,dayOf,empty,mergeLegacy,selectModelBatch,enrollment,grade,dueRows,question,matches} from './study-engine.mjs';
+import {SCHEMA,defaultLex,SPACES,dayOf,lessonBatchKey,empty,mergeLegacy,selectModelBatch,enrollment,grade,dueRows,question,matches} from './study-engine.mjs';
 const l=globalThis.chrome?.storage?.local;
 const oldList='efvocab:v1:custom';
 const item=(tag,cl='',s='')=>{const n=document.createElement(tag);n.className=cl;n.textContent=s;return n;};
 function mount(){
+ if(window!==window.top)return;
  const v=document.querySelector('#video')??document.querySelector('main video');
  if(!v||!l||document.querySelector('#efvocab-panel'))return;
  const player=v.closest('section')??v.closest('article')??v.parentElement;
@@ -19,16 +21,19 @@ function mount(){
  const stats=item('div','efvocab-stats'), nav=item('div','efvocab-nav'), root=item('div','efvocab-body');
  const message=item('p','efvocab-message');message.setAttribute('role','status');
  const head=item('div','efvocab-head');head.append(item('p','efvocab-label','LISTEN / RECALL'),title,stats);
- ui.append(head,nav,root,message);
+ const lookup=item('section');
+ ui.append(head,lookup,nav,root,message);
+ const qa=document.getElementById('qa-panel');if(qa)ui.append(qa);
  let state=empty(),ready=false,busy=false, tab='today', quiz=null, trackRef=null, cueCount=-1, currentDay='', cues=[], captionState='none';
  let opened=new Set(), activeWrite=Promise.resolve();
  const modeTabs={today:'今日词单',test:'今日测验',review:'到期复习',settings:'设置'};
- const lex=()=>state.custom.length?new Map(state.custom):defaultLex;
  const say=s=>message.textContent=s;
  const getDay=()=>dayOf();
- const batch=()=>state.batches[getDay()];
+ const key=()=>lessonBatchKey(v.efStudyDay,v.efLesson);
+ const batch=()=>state.batches[key()];
  const due=()=>dueRows(state);
  const word=(s,k)=>Object.hasOwn(s.words,k)?s.words[k]:null;
+ try{mountLookup({target:lookup,video:v,getCustom:()=>new Map(state.custom)});}catch(e){console.error('Word lookup unavailable',e);}
  function btn(name,run,cls=''){
    const b=item('button',cls,name);b.type='button';b.addEventListener('click',run);return b;
  }
@@ -65,13 +70,13 @@ function mount(){
  }
  async function generate(){
    if(!ready||!cues.length)return;
-   const day=getDay();
-   if(state.batches[day])return;
+   const day=key();
+   if(!day||state.batches[day])return;
    const all=[...cues], nominations=[...(v.efAiWords??[])];
    const label=(document.querySelector('#lesson-label')?.textContent||'当前视频').trim().slice(0,120);
    try{
      await save(s=>{
-       if(s.batches[day])return;
+       if(s.batches[day]||day!==key()||trackRef!==v.querySelector('track'))return;
        const words=selectModelBatch(all,s.custom.length?new Map(s.custom):defaultLex,new Set(Object.keys(s.words)),s.limit,nominations);
        if(words.length)s.batches[day]={label,cards:words,results:{},created:Date.now()};
      });if(!quiz)render();
@@ -97,7 +102,7 @@ function mount(){
    const t=Math.max(0,Math.floor(card.seconds));
    inner.append(g,item('p','efvocab-meta','字幕原句 · '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+' · '+card.hits+' 处'),ex);
    const buttons=item('div','efvocab-actions');
-   const day=getDay();
+   const day=key();
    for(const [text,known] of [['已学',false],['已熟悉',true]]){
      const b0=btn(text,()=>action(async()=>{
        await save(n=>{
@@ -108,6 +113,19 @@ function mount(){
      }));
      b0.disabled=!!word(state,card.key)&&(!known||word(state,card.key).known);
      buttons.append(b0);
+   }
+   for(const [label,lang] of [['听英音','en-GB'],['听美音','en-US']]){
+     buttons.append(btn(label,()=>{
+       const speech=globalThis.speechSynthesis;
+       const voice=speech?.getVoices().find(x=>x.localService&&x.lang.replace('_','-').toLowerCase()===lang.toLowerCase());
+       if(!voice){say('未找到对应的本机语音。请在系统语言设置里安装 '+lang+' 语音，再试一次。');return;}
+       if(!v.paused){say('请先暂停视频，再听单词发音。');return;}
+       const utterance=new SpeechSynthesisUtterance(card.key);
+       utterance.voice=voice;utterance.lang=lang;
+       utterance.onerror=()=>say('发音未能播放，请检查系统语音。');
+       speech.cancel();speech.speak(utterance);
+       say('');
+     }));
    }
    inner.append(buttons);
    if(!card.gloss){
@@ -138,7 +156,7 @@ function mount(){
      }
    }
    if(!rows.length){say('没有可测的词。有中文释义或字幕例句的词才能出题。');return;}
-   quiz={day:getDay(),mode,style,items:rows,cursor:0,checked:null,answers:[],graded:{},remaining:{}};
+   quiz={day:key(),mode,style,items:rows,cursor:0,checked:null,answers:[],graded:{},remaining:{}};
    for(const {card} of rows)quiz.remaining[card.key]=(quiz.remaining[card.key]??0)+1;
    say('');render();focusInput();
  }
