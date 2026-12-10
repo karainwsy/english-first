@@ -1,7 +1,13 @@
 {
   "manifest_version": 3,
   "name": "先听十分钟",
-  "version": "1.9.1",
+  "version": "1.9.2",
+  "icons": {
+    "16": "icons/listen-16.png",
+    "32": "icons/listen-32.png",
+    "48": "icons/listen-48.png",
+    "128": "icons/listen-128.png"
+  },
   "description": "每天十分钟英语听力，支持字幕偷看、跟读、词汇学习和可选 AI 问答。",
   "minimum_chrome_version": "102",
   "permissions": [

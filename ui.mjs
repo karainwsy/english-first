@@ -37,6 +37,12 @@ async function send(action, payload = {}) {
 function adopt(raw) {
   const previousDay=state?.day;
   ({state,needsReload}=panelState(raw,raw?.day));
+  if(previousDay!==state.day){
+    const [year,month,day]=state.day.split("-").map(Number);
+    const date=new Date(year,month-1,day);
+    by("session-date").dateTime=[year,String(month).padStart(2,"0"),String(day).padStart(2,"0")].join("-");
+    by("session-date").textContent=date.toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"});
+  }
   if(previousDay && previousDay!==state.day){
     resetSample();
     unsent=0;
@@ -60,6 +66,12 @@ function render() {
   by("strict-off").hidden=!state.strict;
   by("try-sample").hidden=!starter || !state.builtinAvailable.includes(starter.id)
     || state.pool.some(c=>c.id===starter.id);
+  if(!by("empty").hidden){
+    const available=!by("try-sample").hidden;
+    by("cover-label").textContent=available ? "离线试听" : "本地素材";
+    by("cover-title").textContent=available ? "听第一段英语" : "导入听力素材";
+    by("cover-note").textContent=available ? starter.name.replace(/^示例\s*·\s*/,"")+" · 英文字幕" : "选择本地视频，配上英文字幕即可学词。";
+  }
   by("strict").disabled=needsReload || !hasMedia(state) || !canUseVideo;
   by("strict-state").textContent=state.strict
     ? (hasMedia(state) ? "全站权限已授权。当天听满十分钟后，所有普通网页会解锁。"
@@ -69,7 +81,8 @@ function render() {
   by("startup").checked=state.startup;
   by("speed").value=String(state.playbackRate);
   const canContinue = target && (state.elapsed >= goal || state.paused || !hasMedia(state));
-  by("destination").textContent = target ? "目标网站：" + target.hostname : startupPage ? (state.elapsed >= goal ? "今天已解锁。你可以继续看，想离开时再关这个标签页。" : "今天先听十分钟。听满后网页解锁，播放器会保留。") : "先听一点英语，再去放松。";
+  by("destination").hidden=!target && !startupPage;
+  by("destination").textContent = target ? "目标网站：" + target.hostname : startupPage ? (state.elapsed >= goal ? "今天已解锁，可以继续听。" : "听满十分钟后即可继续访问。") : "";
   by("continue").hidden = !canContinue;
   const left = Math.ceil(Math.max(0, goal-state.elapsed-unsent)/1000);
   by("counter").textContent = String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");
@@ -149,6 +162,7 @@ function setSource(source, label, aiWords=[]) {
   url = source instanceof Blob ? URL.createObjectURL(source) : source;
   resetSample(); ended=false; canUseVideo=false;
   video.hidden = !url;
+  document.querySelector(".watch-head").hidden = !url;
   by("empty").hidden = Boolean(url);
   by("play").hidden=by("volume").hidden=by("fullscreen").hidden=by("speed-choice").hidden=!url;
   by("lesson-label").textContent = label || "导入一段本地英语视频即可开始。";

@@ -21,19 +21,26 @@
 </header>
 <main id="main">
 <header class="intro">
-<p class="kicker"><span></span> DAILY LISTENING</p>
-<h1>今天，先听一会儿<span>。</span></h1>
-<p id="destination" class="lede">先听一点英语，再去放松。</p>
+<div><time id="session-date"></time><h1>听力练习室<span aria-hidden="true">.</span></h1>
+<p id="destination" class="lede" hidden></p></div>
+<aside class="timer" aria-labelledby="timer-title">
+<div class="timer-readout"><h2 id="timer-title">今日剩余</h2>
+<div id="counter" class="counter" aria-live="off">10:00</div></div>
+<div class="timer-track"><div class="timer-caption"><span>每日听力目标</span><strong>10 分钟</strong></div>
+<progress id="progress" max="600000" value="0" aria-label="今天的播放进度"></progress>
+<p id="mode" role="status" class="timer-mode"></p><p class="hint">前台有声播放时计时</p></div>
+<button id="continue" hidden type="button">继续访问</button>
+</aside>
 </header>
 <section class="session-grid" aria-label="今日听力训练">
-<section class="watch" aria-labelledby="watch-title">
-<header class="watch-head">
-<div><p class="kicker">NOW PLAYING</p><h2 id="watch-title">今天的听力</h2><p id="lesson-label" class="hint">导入本地英语视频，开始今天的练习。</p></div>
-</header>
+<section class="watch" aria-label="听力播放器">
+<header class="watch-head" hidden><span class="track-mark" aria-hidden="true">▶</span><h2 id="lesson-label">当前听力</h2></header>
 <div class="screen" id="video-screen">
-<div id="empty" class="empty"><span class="empty-disc" aria-hidden="true">▷</span><strong>还没有可播放的视频</strong><span>可以先用有英文字幕的示例体验。不会开启网页拦截。</span>
+<div id="empty" class="empty">
+<div class="cover-copy"><p class="cover-label" id="cover-label">离线试听</p>
+<h2 id="cover-title">选一段，开始听。</h2><p id="cover-note">用自己的视频，或从内置示例开始。</p>
 <div class="start-actions"><button id="try-sample" type="button" hidden>使用离线示例</button>
-<button id="go-media" type="button" class="secondary">导入自己的视频</button></div></div>
+<button id="go-media" type="button" class="secondary">导入自己的视频</button></div></div></div>
 <video id="video" hidden controls controlslist="nodownload noremoteplayback" playsinline preload="metadata" disablepictureinpicture disableremoteplayback></video>
 <p id="zh-caption" class="zh-caption" aria-label="中文字幕" hidden></p>
 </div>
@@ -58,27 +65,17 @@
 </div>
 <p id="player-feedback" class="hint" role="status"></p>
 </section>
-<aside class="timer" aria-labelledby="timer-title">
-<p class="kicker"><span></span> FOCUS TIMER</p>
-<h2 id="timer-title">今天还要听</h2>
-<div id="counter" class="counter" aria-live="off">10:00</div>
-<progress id="progress" max="600000" value="0" aria-label="今天的播放进度"></progress>
-<p id="mode" role="status" class="timer-mode"></p>
-<p class="hint">只累计前台、有声的实际播放时间。倍速不改变十分钟门槛，拖进度不计时。</p>
-<p class="timer-note"><strong>满十分钟只解锁</strong><br>播放器会保留，可以继续看。</p>
-<button id="continue" hidden type="button">继续访问</button>
-</aside>
 </section>
-<section id="qa-panel" class="ef-addon" aria-label="视频 AI 问答"></section>
+<details id="qa-tool" class="study-tool"><summary>视频 AI 问答</summary><section id="qa-panel" class="ef-addon" aria-label="视频 AI 问答"></section></details>
 <aside id="recommendation" class="recommendation" hidden aria-labelledby="recommendation-title">
 <div><p class="kicker">FROM THE WEB</p><h2 id="recommendation-title">今日推荐</h2></div>
 <div><a id="recommendation-link" target="_blank" rel="noopener noreferrer"></a><p id="recommendation-note" class="hint"></p><p class="hint">站外选看，不计入上面的十分钟。</p></div>
 </aside>
 <section id="settings" class="settings" aria-labelledby="settings-title">
-<div class="section-head"><div><p class="kicker">PREFERENCES</p><h2 id="settings-title" tabindex="-1">设置</h2></div><p class="hint">本地运行 · 按需授权 · <a href="PRIVACY.html" target="_blank" rel="noopener">隐私说明</a></p></div>
+<div class="section-head"><h2 id="settings-title" tabindex="-1">素材与设置</h2><a href="PRIVACY.html" target="_blank" rel="noopener">隐私说明 ↗</a></div>
 <div class="settings-stack">
 <details id="media-settings">
-<summary><span class="summary-no">01</span><span>素材与字幕</span><span class="summary-icon" aria-hidden="true"></span></summary>
+<summary>素材与字幕<span class="summary-icon" aria-hidden="true"></span></summary>
 <div class="settings-body">
 <p class="hint">可导入自己的英语视频。未同步到可播的每日素材时，从本地列表轮换。视频、字幕和进度只保存在本机。</p>
 <div class="files">
@@ -95,7 +92,7 @@
 </div>
 </details>
 <details>
-<summary><span class="summary-no">02</span><span>启动与网页拦截</span><span class="summary-icon" aria-hidden="true"></span></summary>
+<summary>启动与网页拦截<span class="summary-icon" aria-hidden="true"></span></summary>
 <div class="settings-body">
 <label class="check"><input id="startup" type="checkbox"> 打开浏览器时先显示听力页</label>
 <div class="permission">
@@ -114,7 +111,7 @@
 <button id="pause" type="button" class="secondary">暂停拦截</button>
 </div>
 </details>
-<details id="qa-settings-section"><summary><span class="summary-no">03</span><span>AI 问答（可选）</span><span class="summary-icon" aria-hidden="true"></span></summary><div class="settings-body" id="qa-settings"></div></details>
+<details id="qa-settings-section"><summary>AI 问答（可选）<span class="summary-icon" aria-hidden="true"></span></summary><div class="settings-body" id="qa-settings"></div></details>
 </div>
 <div class="settings-feedback">
 <button id="reload-extension" hidden type="button">重新加载扩展</button>
@@ -122,7 +119,6 @@
 </div>
 </section>
 </main>
-<footer><span>ENGLISH FIRST</span><span>每天十分钟，听完由你决定。</span></footer>
 </div>
 </body>
 </html>

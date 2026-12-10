@@ -12,21 +12,26 @@ function mount(){
  if(!player?.parentElement||player===document.body)return;
  const grid=item('div','efvocab-layout'), ui=item('aside','efvocab');
  ui.id='efvocab-panel';ui.setAttribute('aria-labelledby','efvocab-heading');
-  if(player.parentElement?.classList.contains('session-grid')){
-   player.parentElement.classList.add('efvocab-session');
-   player.parentElement.append(ui);
+ const session=player.closest('.session-grid');
+ if(session){
+   session.classList.add('efvocab-session');
+   session.append(ui);
  }else{player.before(grid);grid.append(player,ui);}
  player.classList.add('efvocab-player');
  const title=item('h2','','每日词汇');title.id='efvocab-heading';
  const stats=item('div','efvocab-stats'), nav=item('div','efvocab-nav'), root=item('div','efvocab-body');
  const message=item('p','efvocab-message');message.setAttribute('role','status');
- const head=item('div','efvocab-head');head.append(item('p','efvocab-label','LISTEN / RECALL'),title,stats);
- const lookup=item('section');
- ui.append(head,lookup,nav,root,message);
- const qa=document.getElementById('qa-panel');if(qa)ui.append(qa);
+ const head=item('div','efvocab-head');head.append(title,stats);
+ const lookup=item('div'), tool=item('details','study-tool');
+ tool.append(item('summary','','随手查词'),lookup);
+ ui.append(head,nav,root,message,tool);
+ const qa=document.getElementById('qa-tool');if(qa)ui.append(qa);
  let state=empty(),ready=false,busy=false, tab='today', quiz=null, trackRef=null, cueCount=-1, currentDay='', cues=[], captionState='none';
  let opened=new Set(), activeWrite=Promise.resolve();
- const modeTabs={today:'今日词单',test:'今日测验',review:'到期复习',settings:'设置'};
+ const modeTabs={today:'今日词单',test:'今日测验',review:'到期复习',settings:'词表设置'};
+ for(const [id,name] of Object.entries(modeTabs)){
+   const b=btn(name,()=>setTab(id));b.dataset.tab=id;nav.append(b);
+ }
  const say=s=>message.textContent=s;
  const getDay=()=>dayOf();
  const key=()=>lessonBatchKey(v.efStudyDay,v.efLesson);
@@ -248,12 +253,19 @@ function mount(){
    const b=batch(), words=b?.cards??[], results=b?.results??{};
    const completed=Object.keys(results).length, pass=Object.values(results).filter(x=>x.first).length;
    stats.replaceChildren(item('span','','新词 '+words.length+' / '+state.limit),item('span','','待复习 '+due().length));
-   nav.replaceChildren(...Object.entries(modeTabs).map(([id,name])=>{const b=btn(name,()=>setTab(id));b.setAttribute('aria-pressed',String(tab===id));return b;}));
+   for(const b of nav.children)b.setAttribute('aria-pressed',String(tab===b.dataset.tab));
    root.replaceChildren();
    if(quiz){showQuiz();return;}
    if(tab==='settings'){settings();return;}
    if(tab==='test'||tab==='review'){options(tab);return;}
-   if(!b){msg({none:'没检测到英文字幕。请在播放器设置里导入 SRT 或 VTT。',loading:'正在读取完整英文字幕…',ready:'词单还没生成，或本片没有足够的匹配词。',error:'这条英文字幕没能加载。'}[captionState]);return;}
+   if(!b){
+     if(!v.efLesson){
+       const emptyPanel=item('div','vocab-placeholder');
+       emptyPanel.append(item('strong','','词单将在这里生成'),item('p','','选择带英文字幕的视频，就能查看片中的生词和原句。'));
+       root.append(emptyPanel);
+     }else msg({none:'这段视频还没有英文字幕，可在「素材与字幕」中导入 SRT 或 VTT。',loading:'正在读取英文字幕…',ready:'词单正在生成，或本片没有足够的匹配词。',error:'这条英文字幕没能加载。'}[captionState]);
+     return;
+   }
    const summary=item('div','efvocab-overview');
    summary.append(item('p','efvocab-label','全片字幕 · '+b.label),item('p','efvocab-sub','词表 '+words.filter(c=>c.type==='ielts').length+' 词 · 片中补充 '+words.filter(c=>c.type==='topic').length+' 词'),
      item('p','efvocab-meta','已测 '+completed+' / '+words.length+(completed?' · 首次答对 '+pass+' 词':'')));
